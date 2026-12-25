@@ -52,7 +52,7 @@ from PySide6.QtWidgets import (
 import autostart
 import fonts
 import settings as settings_mod
-from clock_core import format_date, format_time
+from clock_core import format_date, format_time, next_tick_ms
 from settings import (
     BEHAVIOR_LABELS,
     POSITION_LABELS,
@@ -479,6 +479,10 @@ class ClockWindow(QWidget):
         layout.addWidget(self.time_label)
         layout.addWidget(self.date_label)
 
+        self._clock_timer = QTimer(self)
+        self._clock_timer.setSingleShot(True)
+        self._clock_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._clock_timer.timeout.connect(self._tick)
         self.tray = self._setup_tray() if enable_tray else None
         self._apply_settings()
         self._place_window()
@@ -486,7 +490,6 @@ class ClockWindow(QWidget):
         # 启动核对一次：设置可能保存在另一块屏或另一分辨率下（换屏后重启也纠偏）；
         # 之后 show 引起的换屏由 ScreenChangeInternal + 屏幕信号防抖接管
         self._check_screen_fit()
-        self._tick()
         self._placed = True
         fit_log(f"start behavior={cfg['window_behavior']} {screens_summary()}")
 
@@ -518,7 +521,7 @@ class ClockWindow(QWidget):
         self.date_label.setStyleSheet(f"color: {dim.name(QColor.HexArgb)};")
 
         self.date_label.setVisible(self.cfg["show_date"])
-        self._update_text()
+        self._tick()
         self._refresh_tray_menu()
 
     def _set_behavior(self, mode):
@@ -693,14 +696,17 @@ class ClockWindow(QWidget):
         settings_mod.save_settings(self.cfg)
         self._refresh_tray_menu()
 
-    def _update_text(self):
-        now = QTime.currentTime()
-        self.time_label.setText(format_time(
-            now.hour(), now.minute(), now.second(),
-            show_seconds=self.cfg["show_seconds"],
-            hour24=self.cfg["hour24"]))
-        date = QDate.currentDate()
-        self.date_label.setText(format_date(date.year(), date.month(), date.day()))
+    def _update_text(self, now):
+        text = format_time(now.hour(), now.minute(), now.second(),
+                           show_seconds=self.cfg["show_seconds"],
+                           hour24=self.cfg["hour24"])
+        if self.time_label.text() != text:
+            self.time_label.setText(text)
+        if self.cfg["show_date"]:
+            date = QDate.currentDate()
+            date_text = format_date(date.year(), date.month(), date.day())
+            if self.date_label.text() != date_text:
+                self.date_label.setText(date_text)
 
     def _place_window(self):
         self.adjustSize()
@@ -715,12 +721,11 @@ class ClockWindow(QWidget):
         self.cfg["pos_x"], self.cfg["pos_y"] = x, y
         self.cfg["pos_anchor"] = anchor_of(area)
 
-    # ---- 每秒刷新（对齐整秒）----
-
+    # 单次计时器可在设置变化时重新对齐，避免产生多条定时链。
     def _tick(self):
-        self._update_text()
-        msec_to_next = 1000 - QTime.currentTime().msec() + 5
-        QTimer.singleShot(msec_to_next, self._tick)
+        now = QTime.currentTime()
+        self._clock_timer.start(next_tick_ms(now.second(), now.msec(), self.cfg["show_seconds"]))
+        self._update_text(now)
 
     # ---- 鼠标拖动（desktop 模式或锁定位置时禁用）----
 

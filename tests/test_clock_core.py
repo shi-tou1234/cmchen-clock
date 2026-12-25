@@ -1,6 +1,6 @@
 import pytest
 
-from clock_core import format_date, format_time
+from clock_core import format_date, format_time, next_tick_ms
 
 
 class TestFormatTime:
@@ -50,3 +50,11 @@ class TestFormatDate:
     def test_invalid_day_raises(self):
         with pytest.raises(ValueError):
             format_date(2026, 9, 0)
+
+
+@pytest.mark.parametrize("second,msec,seconds,expected", [
+    (0, 0, False, 60005), (24, 250, False, 35755),
+    (59, 999, False, 6), (24, 250, True, 755),
+])
+def test_next_tick_ms(second, msec, seconds, expected):
+    assert next_tick_ms(second, msec, seconds) == expected
