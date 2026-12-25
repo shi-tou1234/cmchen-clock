@@ -31,3 +31,8 @@ def format_date(year, month, day):
     if not (1 <= month <= 12 and 1 <= day <= 31 and year > 0):
         raise ValueError(f"invalid date: {year}-{month:02d}-{day:02d}")
     return f"{year:04d}-{month:02d}-{day:02d}"
+
+
+def next_tick_ms(second, msec, show_seconds):
+    """对齐下一个可见的秒或分钟边界，预留 5 ms 越过边界。"""
+    return (1 if show_seconds else 60 - second) * 1000 - msec + 5

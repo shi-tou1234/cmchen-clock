@@ -506,3 +506,17 @@ class TestDialogPresetBinding:
         dialog.pos_x_spin.setValue(123)  # 手动改坐标
         assert dialog.pos_preset_combo.currentIndex() == 0  # 自定义
         assert dialog.apply()["pos_preset"] == ""
+
+
+def test_toggle_seconds_restarts_one_timer(qapp):
+    window = make_window("normal", show_seconds=False)
+    try:
+        timer = window._clock_timer
+        assert timer.isActive() and timer.isSingleShot()
+        window.cfg["show_seconds"] = True
+        window._apply_settings()
+        assert window._clock_timer is timer
+        assert 5 < timer.interval() <= 1005
+        assert window.time_label.text().count(":") == 2
+    finally:
+        window.close()
